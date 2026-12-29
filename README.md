@@ -2,6 +2,8 @@
 
 A one-tap trip payment log for GitHub Pages. The cardholder pays every charge. Select the people involved, then tap **Split with** or **Paid for** to log a purchase. Each row has its own optional estimated total cost in USD and merchant clue. Shared purchases default to equal shares. The percentage picker starts at the equal share. Scroll to a whole percentage or choose **Custom…** for up to two decimal places. You can change the combined percentage others owe or use **Group size** to include unnamed people. Paid-for purchases give the recipients the full charge. Each save has a five-second undo.
 
+Clear all selected people to log a purchase for **Other**. Other appears in the purchase history and report, and stays hidden in the people picker and editor. During reconciliation you can identify the actual recipient for each purchase.
+
 **Now · Edit date/time** opens scrollable date and time lists. A manual time applies to the next purchase. You can also correct the purchase time from **History**. Reports preserve the original logging time and use the purchase’s local date for date-range filtering.
 
 ## Run locally

@@ -166,6 +166,40 @@ describe('Trip logging in Chrome', () => {
     assert.ok(newPeople.every((p) => p.placeholder && !report.people.some((old) => old.id === p.id)));
   });
 
+  it('logs an empty selection as hidden Other in both modes after naming the saved people', async () => {
+    const { ui, page } = s;
+    await ui.rename('Rowan', 'Jules');
+    await ui.selectPeople([]);
+    assert.equal(await ui.text(shared + '.action-name'), 'Split with Other');
+    assert.equal(await ui.text(full + '.action-name'), 'Paid for Other');
+    await ui.purchase();
+    await ui.purchase({ mode: 'full' });
+    await page.reload();
+    await ui.ready();
+    assert.deepEqual(await page.$$eval('.person', chips => chips.map(chip => chip.title)), [
+      'Select Rowan for this purchase', 'Select Jules for this purchase',
+    ]);
+    await ui.click('#manage');
+    assert.deepEqual(await page.$$eval('.name-line input', names => names.map(n => n.value)), ['Rowan', 'Jules']);
+    await close();
+    await ui.navigate('history');
+    assert.deepEqual(await page.$$eval('.history-row b', rows => rows.map(r => r.textContent)), ['For Other', 'You + Other']);
+    const { report } = await ui.download('Unassigned purchases');
+    const hidden = report.people.filter(p => p.hidden);
+    assert.deepEqual(hidden, [{ id: 'other', name: 'Other', placeholder: true, hidden: true }]);
+    const [split, paid] = report.entries;
+    for (const row of report.entries) {
+      assert.equal(row.participants.length, 2);
+      const recipient = row.participants[1];
+      assert.equal(recipient.name, 'Other');
+      assert.equal(recipient.roster_id, hidden[0].id);
+      assert.equal(recipient.id, row.id + '/other');
+      assert.equal(recipient.placeholder, true);
+    }
+    assert.deepEqual(split.participants.map(p => p.weight), [1, 1]);
+    assert.deepEqual(paid.participants.map(p => p.weight), [0, 1]);
+  });
+
   it('supports custom group sizes, entry-specific placeholders and validation against selected people', async () => {
     const { ui } = s;
     await ui.selectPeople([0, 1]);
@@ -197,7 +231,7 @@ describe('Trip logging in Chrome', () => {
     );
     assert.deepEqual(
       entries[1].participants.map((p) => p.name),
-      ['Me', 'Person-1', 'Person-2'],
+      ['Me', 'Other', 'Person-1'],
     );
     assert.notEqual(entries[1].participants[1].id, entries[2].participants[1].id);
     assert.ok(entries[1].participants.slice(1).every((p) => p.placeholder));

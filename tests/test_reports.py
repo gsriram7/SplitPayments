@@ -72,6 +72,20 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(names["j"], "Jules")
         self.assertEqual(result["r","USD"][0][-1], 1319)
 
+    def test_hidden_other_can_resolve_to_a_different_recipient_for_each_purchase(self):
+        self.trip["people"] = [{"id": "other", "name": "Other", "placeholder": True, "hidden": True}]
+        for row in self.trip["entries"]:
+            guest = row["participants"][1]
+            guest.update(id=row["id"] + "/other", roster_id="other", name="Other", placeholder=True)
+        manifest = {"matches": [self.batch]}
+        with self.assertRaisesRegex(ValueError, "Resolve participant"):
+            reports.reconcile(self.trip, manifest)
+        manifest.update(aliases={"ferry/other": "r", "hotel/other": "j"}, names={"r": "Rowan", "j": "Jules"})
+        items, names = reports.reconcile(self.trip, manifest)
+        self.assertEqual(names, {"r": "Rowan", "j": "Jules"})
+        self.assertEqual(items["r", "USD"][0][-1], 1319)
+        self.assertEqual(items["j", "USD"][0][-1], 2250)
+
     def test_rejects_malformed_or_double_counted_settlements(self):
         invalid = [
             ([dict(self.batch, amount="48.80")], "do not balance"),

@@ -28,7 +28,7 @@ Use each posted charge once and each log once. If the batch composition, item pr
 
 The user paid the entire charge. Preserve each entry's participant weights, including the payer's weight. The sum of recipients' weights represents their combined liability. Split 0 assigns the entire charge to the recipients. Split counts and displayed rounded percentages are descriptive. The exported weights specify exact allocation.
 
-Use participant IDs across entries and each entry’s saved participant snapshots for deleted people. Check the people roster for a later name for a saved slot. Confirm any renamed identity if the change could indicate a different person. Numbered placeholders with entry-specific IDs may represent different people on different purchases. Ask for the actual recipient before creating their request. If another recipient is still unknown, hold the affected entry for review.
+Use participant IDs across entries and each entry’s saved participant snapshots for deleted people. Check the people roster for a later name for a saved slot. Confirm any renamed identity if the change could indicate a different person. The hidden roster entry `other` represents an empty selection. Confirm its recipient per purchase and map the entry-specific participant ID (such as `<log ID>/other`) in `aliases`. Numbered placeholders with entry-specific IDs can also represent different people on different purchases. Ask for the actual recipient before creating their request. If another recipient is still unknown, hold the affected entry for review.
 
 ## Generate the files
 

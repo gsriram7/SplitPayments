@@ -14,6 +14,7 @@ import {
   entryTitle,
   exportTrip,
   allocation,
+  snapshotPeople,
   owedPercent,
   displayPercent,
   localDate,
@@ -256,7 +257,7 @@ function updateRowLabels() {
   for (const row of paymentRows) {
     const shared = row.dataset.mode === 'shared';
     const count = shared ? sharedCount() : 0;
-    const people = selectedPeople().map((p) => [p.id, label(p), !p.name]);
+    const people = snapshotPeople(selectedPeople());
     const names = allocation({ id: 'preview', count, people })
       .slice(1)
       .map((p) => p.name);

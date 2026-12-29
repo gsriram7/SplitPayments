@@ -1,4 +1,11 @@
 export const label = (person) => person.name || 'Person-' + person.slot;
+const otherPerson = { id: 'other', name: 'Other', placeholder: true, hidden: true };
+
+export function snapshotPeople(selected) {
+  if (!selected.length) return [[otherPerson.id, otherPerson.name, otherPerson.placeholder]];
+  return selected.map((p) => [p.id, label(p), !p.name]);
+}
+
 export function owedPercent(count, basisPoints) {
   if (!count) return 100;
   return basisPoints == null ? (100 * (count - 1)) / count : basisPoints / 100;
@@ -37,14 +44,15 @@ export function makeEntry(count, people, details, editedTime = null) {
     offset: -time.getTimezoneOffset(),
     ...(editedTime ? { ...editedTime, loggedAt: time.getTime() } : {}),
     count,
-    people: people.map((p) => [p.id, label(p), !p.name]),
+    people: snapshotPeople(people),
     ...details,
     percentBP: count ? details.percentBP : null,
   };
 }
 export function allocation(row) {
   const people = row.people.map(([id, name, placeholder]) => ({
-    id,
+    // Each purchase can be assigned to a different recipient during reconciliation.
+    ...(id === otherPerson.id ? { id: row.id + '/other', roster_id: id } : { id }),
     name,
     placeholder,
     role: 'recipient',
@@ -73,6 +81,8 @@ export function entryTitle(row) {
 }
 export function exportTrip(trip, start = null, end = null, tripName = '') {
   const rows = trip.entries.filter((row) => (!start || row.date >= start) && (!end || row.date <= end));
+  const people = trip.people.map((p) => ({ id: p.id, name: label(p), placeholder: !p.name }));
+  if (rows.some((row) => row.people.some(([id]) => id === otherPerson.id))) people.push(otherPerson);
   return {
     schema: 'splitlog.trip.v1',
     trip_name: tripName,
@@ -82,7 +92,7 @@ export function exportTrip(trip, start = null, end = null, tripName = '') {
     estimated_amount_currency: 'USD',
     allocation_rule:
       'Each participant gets weight / sum(weights) of the matched card amount. Payer paid the entire charge.',
-    people: trip.people.map((p) => ({ id: p.id, name: label(p), placeholder: !p.name })),
+    people,
     entries: rows.map((row) => ({
       id: row.id,
       recorded_at: row.loggedAt == null ? row.at : new Date(row.loggedAt).toISOString(),
@@ -108,6 +118,6 @@ Match logged purchases to final card activity using the purchase local_date, loc
 
 Several rides may post individually on the same day. Match them by final fare, receipts or ride IDs where available, and other clues. Posting order alone cannot establish which ride is which. If a single statement charge covers multiple purchases, count it once. Verify the itemization from receipts, merchant activity or my confirmation. All final item amounts, including personal or out-of-window items, must add up to the posted total. Apply each logged ride’s own split to its verified cost. Keep personal items off requests. If costs or identities are unclear, ask for the relevant ride history and leave that batch out of totals. Never allocate a batch from estimates or count the same ride twice.
 
-I paid the whole charge. For each confirmed entry use participants[].weight / sum(weights), including my share. The displayed “they owe” percentage is combined across recipients. Default equal splits use exact weights. Split 0 gives me zero share. Round in minor currency units using largest remainders, with ties in participant order so every charge balances exactly. Recipient shares are what they owe me. Identify people by ID and use the participant snapshots for people removed from the roster. Ask me to resolve unnamed placeholders before assigning their debts, especially entry-specific guests. Keep unresolved items separate from request totals.
+I paid the whole charge. For each confirmed entry use participants[].weight / sum(weights), including my share. The displayed “they owe” percentage is combined across recipients. Default equal splits use exact weights. Split 0 gives me zero share. Round in minor currency units using largest remainders, with ties in participant order so every charge balances exactly. Recipient shares are what they owe me. Identify people by ID and use the participant snapshots for people removed from the roster. Ask me to resolve unnamed placeholders before assigning their debts. A hidden Other recipient means I selected nobody. Confirm who Other represents for each purchase using its entry-specific participant ID. Keep unresolved items separate from request totals.
 
 Give me a private match summary and Venmo-ready totals per person and currency. Use trip_name as the report title when present. Generate an actual, readable PDF for each person with their own itemized service dates, merchants, confirmed purchase costs, split proportions, amounts owed and total. Show posting dates in the private match summary. Exclude unrelated statement data, card numbers, coordinates and other people's balances. Return downloadable PDFs. I will send the requests myself.`;
