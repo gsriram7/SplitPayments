@@ -429,11 +429,19 @@ describe('Trip logging in Chrome', () => {
     ]) {
       await page.setViewport({ width, height, isMobile: width < 700, hasTouch: width < 700 });
       await s.ui.ready();
-      const dims = await page.evaluate(() => [
-        document.documentElement.scrollWidth,
-        document.documentElement.scrollHeight,
-      ]);
-      assert.deepEqual(dims, [width, height], 'Quick log overflow at ' + width + ' × ' + height);
+      // System fonts vary between macOS and Linux. Exercise a wider fallback on both.
+      for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+        const dims = await page.evaluate((font) => {
+          const root = document.documentElement;
+          root.style.setProperty('--sans', font);
+          return [root.scrollWidth, root.scrollHeight];
+        }, font);
+        assert.deepEqual(
+          dims,
+          [width, height],
+          `Quick log overflow at ${width} × ${height} with ${font || 'default font'}`,
+        );
+      }
     }
   });
 

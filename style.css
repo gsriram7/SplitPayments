@@ -900,7 +900,7 @@ dialog::backdrop {
     min-height: 48px;
   }
   main {
-    padding-top: 12px;
+    padding: 8px 0;
   }
   .page-title {
     margin-bottom: 11px;
@@ -934,6 +934,9 @@ dialog::backdrop {
   .top-inner,
   main {
     width: calc(100% - 20px);
+  }
+  .wordmark img {
+    display: none;
   }
   nav a {
     padding: 7px 6px;
@@ -1087,6 +1090,8 @@ dialog::backdrop {
   .people-section .section-head {
     margin: 0;
     gap: 8px;
+    flex: none;
+    white-space: nowrap;
   }
   .people-section .people {
     min-width: 0;
@@ -1473,5 +1478,14 @@ dialog::backdrop {
   }
   .payment-row .log-action {
     padding-inline: 5px;
+  }
+  .log-action small {
+    display: none;
+  }
+  .purchase-head {
+    gap: 6px;
+  }
+  .purchase-head svg {
+    display: none;
   }
 }
