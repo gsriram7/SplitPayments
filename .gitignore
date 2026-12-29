@@ -1,0 +1,29 @@
+# Local dependencies and Python caches
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Machine-specific files and credentials
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Personal trip exports, statements, and generated recipient reports
+splitlog-*.json
+trip.json
+confirmed.json
+*.[cC][sS][vV]
+*.[pP][dD][fF]
+*.ofx
+*.qfx
+/test-artifacts/
+
+# Synthetic statements used by the browser and AI tests
+!/tests/fixtures/account-activity.csv
+!/tests/fixtures/chase.csv

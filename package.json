@@ -1,0 +1,13 @@
+{
+  "name": "splitlog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:browser && npm run test:pdf",
+    "test:browser": "node --test --test-concurrency=1 tests/*.test.cjs",
+    "test:pdf": "python3 -m unittest discover -s tests -p 'test_*.py' -v"
+  },
+  "devDependencies": {
+    "puppeteer-core": "25.4.0"
+  }
+}

@@ -1,0 +1,1 @@
+For every change, review the clipboard AI prompt in `ledger.js`. Update it when the change affects what the user uploads, how the model should interpret a purchase, or what reports it should produce. Keep the matching skill and PDF generator consistent with those changes.
