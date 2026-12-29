@@ -24,6 +24,8 @@ For a reusable Codex workflow, copy the entire [reconcile-splitlog skill](skills
 
 ## Automated tests
 
+GitHub Actions runs the browser and PDF tests on each push and pull request. See the [test runs](https://github.com/gsriram7/SplitPayments/actions/workflows/tests.yml).
+
 Use Node 22.12 or later, an installed Chrome browser, and Python 3.10 or later. The browser tests start their own loopback server at the GitHub Pages project path and use disposable Chrome profiles. Set `CHROME_BIN` if Chrome is installed outside its standard location.
 
 ```sh
