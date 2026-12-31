@@ -14,6 +14,26 @@ describe('Trip logging in Chrome', () => {
     await s.ui.click('#dismiss');
     await s.ui.closed();
   };
+  async function mockMap() {
+    await s.page.setRequestInterception(true);
+    s.page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.hostname === 'tile.openstreetmap.org') {
+        return request.respond({ contentType: 'image/png', body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') });
+      }
+      if (url.hostname === 'photon.komoot.io') {
+        return request.respond({
+          headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json',
+          body: JSON.stringify({ features: [{
+            geometry: { type: 'Point', coordinates: [-122.39347, 37.79555] },
+            properties: { name: 'Ferry Building', street: 'The Embarcadero', city: 'San Francisco' },
+          }] }),
+        });
+      }
+      return request.continue();
+    });
+  }
 
   it('saves both one-tap modes immediately and restores their cookies after reload', async () => {
     const { ui, page } = s;
@@ -283,16 +303,18 @@ describe('Trip logging in Chrome', () => {
 
   it('records only explicitly attached device location, clears it after saving, and handles denial', async () => {
     const { ui, page, context, url } = s;
+    await mockMap();
     await context.overridePermissions(new URL(url).origin, ['geolocation']);
     await page.setGeolocation({ latitude: 47.60621, longitude: -122.33207, accuracy: 9 });
     async function attach() {
       await ui.click('#location');
       await page.waitForFunction(() =>
-        document.querySelector('#location').textContent.includes('remove'),
+        document.querySelector('#location').textContent.includes('Edit location'),
       );
     }
     await attach();
     await ui.click('#location');
+    await ui.modalAction('Remove location');
     await ui.purchase();
     await attach();
     await ui.purchase();
@@ -306,6 +328,105 @@ describe('Trip logging in Chrome', () => {
       (await ui.download('Locations')).report.entries.map((e) => e.location),
       [null, { latitude: 47.60621, longitude: -122.33207, accuracy_m: 9 }, null],
     );
+  });
+
+  it('saves a place, Maps link, or both for one purchase and restores them in History and JSON', async () => {
+    const { ui, page } = s;
+    await mockMap();
+    const name = 'Harbor Café, Pier 4';
+    const shortLink = 'https://maps.app.goo.gl/Example123';
+    const placeLink = 'https://www.google.com/maps/place/Harbor+Cafe/';
+    await ui.click('#pick-location');
+    await ui.modalAction('Save location');
+    assert.match(await error(), /Enter a place/);
+    await ui.fill('[name=mapsUrl]', 'https://www.google.com.example.org/maps/place/Cafe');
+    await ui.modalAction('Save location');
+    assert.match(await error(), /Google Maps/);
+    await ui.fill('[name=mapsUrl]', '');
+    await ui.fill('[name=place]', ' ' + name + ' ');
+    await ui.modalAction('Save location');
+    await ui.purchase();
+    await ui.click('#pick-location');
+    await ui.fill('[name=mapsUrl]', shortLink);
+    await ui.modalAction('Save location');
+    await ui.click('#pick-location');
+    assert.equal(await page.$eval('[name=mapsUrl]', (input) => input.value), shortLink);
+    await ui.fill('[name=place]', 'Discard this edit');
+    await close();
+    await ui.purchase({ mode: 'full' });
+    await ui.click('#pick-location');
+    await ui.fill('[name=place]', name);
+    await ui.fill('[name=mapsUrl]', placeLink);
+    await ui.modalAction('Save location');
+    await ui.purchase();
+    await ui.purchase();
+    await page.reload();
+    await ui.ready();
+    await ui.navigate('history');
+    assert.match(await ui.text('#history-list'), /Harbor Café, Pier 4/);
+    assert.deepEqual(await page.$$eval('#history-list a', (links) => links.map((a) => a.href)),
+      [placeLink, shortLink]);
+    assert.deepEqual((await ui.download('Manual locations')).report.entries.map((e) => e.location), [
+      { source: 'manual', place: name },
+      { source: 'manual', maps_url: shortLink },
+      { source: 'manual', place: name, maps_url: placeLink },
+      null,
+    ]);
+  });
+
+  it('keeps the requested GPS fix when a purchase is tapped before the device responds', async () => {
+    const { ui, page } = s;
+    await page.evaluate(() => {
+      navigator.geolocation.getCurrentPosition = (success) => { window.finishGps = success; };
+    });
+    await ui.click('#location');
+    await ui.click('[data-mode=shared] .log-action');
+    await page.evaluate(() => window.finishGps({
+      coords: { latitude: 37.79555, longitude: -122.39347, accuracy: 10 },
+    }));
+    await ui.count(1);
+    const { report } = await ui.download('GPS capture');
+    assert.deepEqual(report.entries[0].location, {
+      latitude: 37.79555, longitude: -122.39347, accuracy_m: 10,
+    });
+  });
+
+  it('opens the map on touch hold without requesting GPS, selects a suggestion and drops a separate pin', async () => {
+    const { ui, page } = s;
+    await mockMap();
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await page.evaluate(() => {
+      window.gpsCalls = 0;
+      navigator.geolocation.getCurrentPosition = () => { window.gpsCalls++; };
+    });
+    const control = await page.$('#location');
+    const { x, y, width, height } = await control.boundingBox();
+    const finger = await page.createCDPSession();
+    await finger.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }],
+    });
+    await page.waitForSelector('dialog[open] .leaflet-container');
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await finger.detach();
+    await ui.fill('[name=place]', 'Ferry Bui');
+    await ui.click('.place-results button');
+    assert.match(await ui.text('.place-status'), /San Francisco/);
+    await ui.modalAction('Save location');
+    await ui.purchase();
+    await ui.click('#pick-location');
+    await page.waitForSelector('.leaflet-container');
+    await ui.click('.place-map');
+    await page.waitForFunction(() => document.querySelector('.place-status').textContent.startsWith('Pin at'));
+    await ui.modalAction('Save location');
+    await ui.purchase();
+    const { report } = await ui.download('Map selections', { from: '.trip-tools' });
+    const [business, pin] = report.entries.map((entry) => entry.location);
+    assert.deepEqual(business, { source: 'map', latitude: 37.79555, longitude: -122.39347,
+      place: 'Ferry Building', address: 'The Embarcadero, San Francisco' });
+    assert.equal(pin.source, 'map');
+    assert.ok(Number.isFinite(pin.latitude) && Number.isFinite(pin.longitude));
+    assert.equal(pin.place, undefined);
+    assert.equal(await page.evaluate(() => window.gpsCalls), 0);
   });
 
   it('validates report names, inclusive date windows and empty reports, and downloads the skill', async () => {

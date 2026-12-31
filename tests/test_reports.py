@@ -120,6 +120,9 @@ class ReportTests(unittest.TestCase):
             work = Path(tmp)
             trip = work / "trip.json"
             manifest = work / "matches.json"
+            self.trip["entries"][0]["location"] = {
+                "source": "manual", "place": "Example Pier 17", "maps_url": "https://maps.app.goo.gl/Example123",
+            }
             trip.write_text(json.dumps(self.trip))
             def run(folder):
                 return subprocess.run([sys.executable, str(SCRIPT), str(trip), str(manifest), str(work / folder)],
@@ -140,7 +143,7 @@ class ReportTests(unittest.TestCase):
                 self.assertIn(name, text)
                 self.assertIn("Amount due USD " + total, " ".join(text.split()))
                 self.assertIn("2026-06-03", text)
-                for omitted in [peer, "47.80", "5.00", "2026-06-07"]:
+                for omitted in [peer, "47.80", "5.00", "2026-06-07", "Example Pier", "maps.app.goo.gl"]:
                     self.assertNotIn(omitted, text)
             self.assertNotEqual(run("pdfs").returncode, 0)
 

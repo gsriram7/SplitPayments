@@ -11,6 +11,7 @@ import {
 import {
   label,
   makeEntry,
+  isMapsLink,
   entryTitle,
   exportTrip,
   allocation,
@@ -22,6 +23,7 @@ import {
 } from './ledger.js';
 
 import { timePicker } from './purchase-time.js';
+import { attachPlacePicker, bindLocationButton } from './location-picker.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, className, content) {
@@ -61,8 +63,8 @@ let selected = new Set();
 let groupSize = null;
 let editedTime = null;
 const paymentRows = [];
-let gps = null;
-let gpsRequest = 0;
+let purchaseLocation = null;
+let pendingGps = null;
 let saving = false;
 const channel =
   'BroadcastChannel' in window
@@ -349,11 +351,22 @@ function renderHistory() {
     ];
     if (row.amount != null) details.push('approx. $' + Number(row.amount).toFixed(2));
     if (row.clue) details.push(row.clue);
-    if (row.location) details.push('Location saved');
-    item.append(
-      el('small', '', details.join(' · ')),
-      button('Edit date and time', 'link-button', () => editPurchaseTime(row)),
-    );
+    if (row.location?.place) details.push(row.location.place);
+    else if (row.location?.latitude != null)
+      details.push(row.location.source === 'map' ? 'Map pin saved' : 'Device location saved');
+    const summary = el('small', '', details.join(' · '));
+    const point = row.location;
+    const mapsUrl = point?.maps_url || (Number.isFinite(point?.latitude) && Number.isFinite(point?.longitude)
+      ? 'https://www.google.com/maps/search/?api=1&query=' + point.latitude + ',' + point.longitude
+      : null);
+    if (mapsUrl && isMapsLink(mapsUrl)) {
+      const link = el('a', '', 'View on Google Maps');
+      link.href = mapsUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      summary.append(' · ', link);
+    }
+    item.append(summary, button('Edit date and time', 'link-button', () => editPurchaseTime(row)));
     list.append(item);
   }
 }
@@ -376,10 +389,7 @@ function route() {
   });
 }
 function clearSharedDetails() {
-  gps = null;
-  gpsRequest++;
-  $('location').disabled = false;
-  $('location').lastElementChild.textContent = 'Add location';
+  setLocation(null);
   editedTime = null;
   showPurchaseTime();
 }
@@ -395,11 +405,15 @@ async function record(form) {
       {
         clue: clue.value.trim(),
         amount: cost.value === '' ? null : Number(cost.value),
-        location: gps,
+        location: purchaseLocation,
         percentBP: percent.value === '' ? null : Math.round(Number(percent.value) * 100),
       },
       editedTime,
     );
+    if (pendingGps) {
+      if (!(await pendingGps.done)) return;
+      row.location = purchaseLocation;
+    }
     await mutate(() => addEntry(row));
     cost.value = '';
     clue.value = '';
@@ -415,39 +429,123 @@ async function record(form) {
     saving = false;
   }
 }
-$('location').onclick = () => {
-  if (gps) {
-    gps = null;
-    $('location').lastElementChild.textContent = 'Add location';
-    return;
-  }
+function setLocation(value) {
+  pendingGps?.cancel();
+  pendingGps = null;
+  purchaseLocation = value;
+  $('location').lastElementChild.textContent = value ? 'Edit location' : 'Add location';
+}
+function useDeviceLocation() {
+  if (pendingGps) return;
   if (!navigator.geolocation) {
     notify('Location is unavailable on this browser.');
     return;
   }
-  const request = ++gpsRequest;
-  $('location').disabled = true;
-  $('location').lastElementChild.textContent = 'Getting location…';
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      if (request !== gpsRequest) return;
-      gps = {
-        latitude: +pos.coords.latitude.toFixed(5),
-        longitude: +pos.coords.longitude.toFixed(5),
-        accuracy_m: Math.round(pos.coords.accuracy),
-      };
-      $('location').disabled = false;
-      $('location').lastElementChild.textContent = 'Location added · remove';
-    },
-    () => {
-      if (request !== gpsRequest) return;
-      $('location').disabled = false;
-      $('location').lastElementChild.textContent = 'Add location';
-      notify('Location unavailable. You can still save the purchase.');
-    },
-    { timeout: 7000, maximumAge: 60000 },
+  $('location').lastElementChild.textContent = 'Locating…';
+  const request = {};
+  pendingGps = request;
+  request.done = new Promise((resolve) => {
+    // A browser permission prompt can stay open beyond the geolocation timeout.
+    const timer = setTimeout(() => finish(null), 8000);
+    request.cancel = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    function finish(pos) {
+      if (request !== pendingGps) return;
+      clearTimeout(timer);
+      pendingGps = null;
+      if (pos) {
+        setLocation({
+          latitude: +pos.coords.latitude.toFixed(5),
+          longitude: +pos.coords.longitude.toFixed(5),
+          accuracy_m: Math.round(pos.coords.accuracy),
+        });
+        notify('Device location added');
+      } else {
+        setLocation(purchaseLocation);
+        notify('Location unavailable. You can still save the purchase.');
+      }
+      resolve(true);
+    }
+    try {
+      navigator.geolocation.getCurrentPosition(finish, () => finish(null), {
+        timeout: 7000, maximumAge: 60000,
+      });
+    } catch {
+      finish(null);
+    }
+  });
+}
+function editLocation() {
+  if (pendingGps) setLocation(purchaseLocation);
+  const body = modal('Purchase location');
+  const form = el('form', 'dialog-form');
+  const place = input('text', purchaseLocation?.place);
+  place.name = 'place';
+  place.maxLength = 160;
+  place.placeholder = 'Business, address, or city';
+  place.autocomplete = 'off';
+  const maps = input('url', purchaseLocation?.maps_url);
+  maps.name = 'mapsUrl';
+  maps.placeholder = 'Paste a link from Google Maps';
+  maps.dataset.validationMessage = 'Paste a full Google Maps link, including https://.';
+  const error = el('p', 'error');
+  showFieldErrors(form, error);
+  const results = el('div', 'place-results');
+  const status = el('small', 'place-status');
+  status.setAttribute('role', 'status');
+  const area = el('div', 'place-map');
+  area.setAttribute('aria-label', 'Purchase location map');
+  form.append(
+    field('Search for a place', place), results, status, area,
+    el('p', 'hint', 'Choose a suggestion or tap the map to drop a pin.'),
+    field('Google Maps link (optional)', maps),
+    error,
+    el('button', 'primary', 'Save location'),
+    button('Use current location', 'secondary', () => {
+      $('modal').close();
+      useDeviceLocation();
+    }),
   );
-};
+  if (purchaseLocation) {
+    form.append(
+      button('Remove location', 'link-button', () => {
+        setLocation(null);
+        $('modal').close();
+      }),
+    );
+  }
+  body.append(form);
+  const getPoint = attachPlacePicker({
+    dialog: $('modal'), area, search: place, mapsUrl: maps, results, status, initial: purchaseLocation,
+  });
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const name = place.value.trim();
+    const url = maps.value.trim();
+    const point = getPoint();
+    let invalid;
+    if (!name && !url && !point) {
+      invalid = place;
+      error.textContent = 'Enter a place, an address, or a Google Maps link.';
+    } else if (url && !isMapsLink(url)) {
+      invalid = maps;
+      error.textContent = 'Use an HTTPS Google Maps place link or a Maps share link.';
+    } else if (url.length > 1600) {
+      invalid = maps;
+      error.textContent = 'This link is too long. In Google Maps, use Share → Copy link.';
+    }
+    if (invalid) {
+      invalid.setAttribute('aria-invalid', 'true');
+      invalid.focus();
+      return;
+    }
+    setLocation(point || { source: 'manual', ...(name && { place: name }), ...(url && { maps_url: url }) });
+    $('modal').close();
+  };
+  place.focus();
+}
 function managePeople() {
   const body = modal('Edit people');
   const form = el('form', 'dialog-form'),
@@ -703,6 +801,8 @@ try {
   $('reset').onclick = confirmReset;
   $('manage').onclick = managePeople;
   $('custom').onclick = customSplit;
+  bindLocationButton($('location'), () => purchaseLocation ? editLocation() : useDeviceLocation(), editLocation);
+  $('pick-location').onclick = editLocation;
   document.querySelectorAll('[data-range]').forEach((b) => (b.onclick = () => nameReport(true)));
   document.querySelectorAll('[data-download]').forEach((b) => (b.onclick = () => nameReport(false)));
   const sync = () => {

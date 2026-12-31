@@ -121,7 +121,7 @@ export function addEntry(entry) {
     );
   const value = pack([entry]);
   if (value.length > 3500)
-    throw new Error('This entry is too large. Shorten the clue or use fewer named people.');
+    throw new Error('This entry is too large. Shorten the clue or location, or use fewer named people.');
   write(prefix + 'log_' + Date.now() + '_' + entry.id, value);
 }
 export function undoEntry(id) {

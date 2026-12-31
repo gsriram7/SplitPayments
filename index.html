@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#faf9f6" />
     <title>Splitlog · Trip payments</title>
     <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.js"></script>
   </head>
@@ -138,9 +139,15 @@
               <button id="custom">
                 <svg><use href="#sliders" /></svg><span>Group size</span>
               </button>
-              <button type="button" id="location">
-                <svg><use href="#pin" /></svg><span>Add location</span>
-              </button>
+              <div class="location-actions">
+                <button type="button" id="location" title="Tap for current location. Hold to search the map.">
+                  <svg><use href="#pin" /></svg><span>Add location</span>
+                </button>
+                <button type="button" id="pick-location" aria-haspopup="dialog"
+                  aria-label="Choose a location on the map" title="Choose a location on the map">
+                  <svg><use href="#chevron" /></svg>
+                </button>
+              </div>
             </div>
           </section>
           <section id="history-view" hidden>

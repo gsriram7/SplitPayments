@@ -6,6 +6,8 @@ Clear all selected people to log a purchase for **Other**. Other appears in the 
 
 **Now · Edit date/time** opens scrollable date and time lists. A manual time applies to the next purchase. You can also correct the purchase time from **History**. Reports preserve the original logging time and use the purchase’s local date for date-range filtering.
 
+Tap **Add location** for device GPS. Press and hold it, or tap its arrow, to search businesses as you type and select a result or drop a pin on the map. You can also save a typed place or paste a Google Maps link. The picker uses Photon for place search and OpenStreetMap for map tiles, with no API key. Search queries go to Photon when you type, and opening the map requests tiles for the displayed area. The location applies to the next purchase. You can review it in **History** and in the trip JSON.
+
 ## Run locally
 
 From the repository root, run `python3 -m http.server 8000 --bind 127.0.0.1` and open <http://127.0.0.1:8000/>. The app uses static HTML, CSS, and JavaScript. Serve it over localhost or HTTPS for cookies, optional geolocation, and clipboard access.
